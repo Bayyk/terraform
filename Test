@@ -1,0 +1,51 @@
+# Configuration
+$dtUrl = "https://your-env.live.dynatrace.com"
+$apiToken = "dt0c01.xxxxx"
+
+$headers = @{
+    "Authorization" = "Api-Token $apiToken"
+    "Content-Type"  = "application/json"
+}
+
+# Liste des codes AP (peut être remplacée par un import CSV)
+$apCodes = @(
+    "AP1234",
+    "AP5678",
+    "AP9999"
+)
+
+Write-Host "Récupération des Management Zones..."
+
+$mzResponse = Invoke-RestMethod -Uri "$dtUrl/api/config/v1/managementZones" -Headers $headers -Method Get
+$managementZones = $mzResponse.values
+
+Write-Host "Récupération des Dashboards..."
+
+$dbResponse = Invoke-RestMethod -Uri "$dtUrl/api/config/v1/dashboards" -Headers $headers -Method Get
+$dashboards = $dbResponse.dashboards
+
+$results = @()
+
+foreach ($ap in $apCodes) {
+
+    Write-Host "Analyse $ap"
+
+    # Vérifier Management Zone
+    $mzMatch = $managementZones | Where-Object { $_.name -like "*$ap*" }
+
+    # Vérifier dashboards TOD
+    $todDashboards = $dashboards | Where-Object {
+        $_.name -like "*$ap*" -and $_.name -like "*TOD*"
+    }
+
+    $results += [PSCustomObject]@{
+        AP              = $ap
+        MZ_Exists       = if ($mzMatch) { "Yes" } else { "No" }
+        TOD_Dashboard   = if ($todDashboards) { ($todDashboards.name -join "; ") } else { "None" }
+    }
+}
+
+# Export CSV
+$results | Export-Csv -Path "Dynatrace_AP_Audit.csv" -NoTypeInformation -Encoding UTF8
+
+Write-Host "Inventaire terminé -> Dynatrace_AP_Audit.csv"
